@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doge Chess</title>
+  <link rel="stylesheet" href="https://unpkg.com/chessboardjs@0.3.0/dist/chessboard-0.3.0.min.css">
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; }
+    #board { width: 400px; margin: 20px auto; }
+    button { padding: 10px 20px; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Welcome to Doge Chess</h1>
+  <p>Pay 1 DOGE to play!</p>
+  <button id="payButton">Pay 1 DOGE</button>
+  <div id="board" style="display: none;"></div>
+
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="https://unpkg.com/chessboardjs@0.3.0/dist/chessboard-0.3.0.min.js"></script>
+  <script src="https://unpkg.com/chess.js@0.12.1/lib/chess.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js"></script>
+  <script>
+    const payButton = document.getElementById('payButton');
+    const boardElement = document.getElementById('board');
+
+    payButton.addEventListener('click', async () => {
+      const response = await fetch('/create-payment', { method: 'POST' });
+      const data = await response.json();
+      if (data.invoice_url) {
+        window.location.href = data.invoice_url;
+      } else {
+        alert('Payment creation failed');
+      }
+    });
+
+    // Check if payment is done, for simplicity, assume after payment redirect to /game
+    if (window.location.pathname === '/game') {
+      boardElement.style.display = 'block';
+      payButton.style.display = 'none';
+      initChess();
+    }
+
+    function initChess() {
+      var game = new Chess();
+      var board = Chessboard('board', {
+        position: 'start',
+        onDrop: onDrop
+      });
+
+      function onDrop(source, target) {
+        var move = game.move({
+          from: source,
+          to: target,
+          promotion: 'q'
+        });
+        if (move === null) return 'snapback';
+        updateStatus();
+        if (!game.game_over()) {
+          setTimeout(makeAIMove, 500);
+        }
+      }
+
+      function updateStatus() {
+        board.position(game.fen());
+      }
+
+      function makeAIMove() {
+        var stockfish = new Worker('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');
+        stockfish.postMessage('uci');
+        stockfish.postMessage('ucinewgame');
+        stockfish.postMessage('position fen ' + game.fen());
+        stockfish.postMessage('go movetime 1000');
+
+        stockfish.onmessage = function(event) {
+          var message = event.data;
+          if (message.startsWith('bestmove')) {
+            var bestMove = message.split(' ')[1];
+            game.move(bestMove);
+            updateStatus();
+            if (game.game_over()) {
+              alert('Game over');
+            }
+          }
+        };
+      }
+
+      updateStatus();
+    }
+  </script>
+</body>
+</html>
